@@ -8,12 +8,16 @@ export const isSupabaseConfigured = Boolean(
 );
 
 /**
- * Real Supabase client, only meaningfully usable once env vars are set.
- * Every read/write in this app goes through src/lib/store.ts, which falls
- * back to a local JSON file when isSupabaseConfigured is false — see that
- * file for the swap-over contract. Uses the anon key only: this demo's
- * staff auth is a shared placeholder password (src/lib/staff-auth.ts), not
- * real per-user Supabase Auth, so there is no service-role write path yet.
+ * This project shares one Supabase instance with every other city
+ * civic-tech demo in this workspace — every table name here is prefixed
+ * `tagbilaran_` so it can't collide with another venture's tables in the
+ * same Postgres database. See supabase/migrations/0001_init.sql.
+ *
+ * Anon-key client for public reads and the public "submit priority input"
+ * insert (both allowed by RLS — see the migration). Only meaningfully
+ * usable once env vars are set; src/lib/store.ts falls back to a local
+ * JSON file otherwise. Staff writes (allocation edits) go through
+ * src/lib/supabase-admin.ts instead, never this client.
  */
 export const supabase = isSupabaseConfigured
   ? createClient(supabaseUrl as string, supabaseAnonKey as string)

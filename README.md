@@ -23,8 +23,9 @@ Built with Next.js (App Router), Supabase (Postgres), and Tailwind CSS.
   final vs. actually-spent amounts per category, flags categories where 25%+ of the final
   allocation is unspent, and shows citywide stats (total submissions, barangays represented,
   how many categories were marked as influenced by citizen input).
-- **Phase 4 — Polish**: this README, `.env.example`, and `supabase/migrations/0001_init.sql`
-  for the target schema.
+- **Phase 4 — Polish + real backend**: wired to the shared Supabase project used by every city
+  civic-tech demo in this workspace, with all tables prefixed `tagbilaran_` so they don't
+  collide with other ventures' tables in the same database. See `supabase/migrations/0001_init.sql`.
 
 This tool does **not** disburse funds or make allocation decisions automatically — every final
 amount, spend figure, and decision note is staff-entered.
@@ -36,11 +37,12 @@ npm install
 npm run dev
 ```
 
-The app runs with **zero configuration** — it falls back to a local JSON file
-(`.data/store.json`, gitignored) as a stand-in for Supabase, seeded from
+Without a `.env.local`, the app runs with **zero configuration** — it falls back to a local
+JSON file (`.data/store.json`, gitignored) as a stand-in for Supabase, seeded from
 `src/lib/categories-seed.ts` and `src/lib/submissions-seed.ts`. Every read/write goes through
-`src/lib/store.ts`, which is written so swapping in real Supabase calls later doesn't require
-touching any page or component.
+`src/lib/store.ts`, which is written so real Supabase calls don't require touching any page or
+component. With `.env.local` filled in (see `.env.example`), it reads/writes the real
+`tagbilaran_*` tables in the shared Supabase project instead.
 
 Staff panel demo login: any name, password `bahandi2026` (or the value of `STAFF_DEMO_PASSWORD`
 if set).
@@ -65,36 +67,34 @@ if set).
   (`src/lib/staff-auth.ts`, `src/proxy.ts`), explicitly a concept screen, not real per-user
   auth. Next.js's proxy matcher doesn't cover Server Function calls, so every staff-only
   server action also calls `requireStaffSession()` directly.
-- **No admin/service-role Supabase client.** Both public reads and staff writes go through the
-  same anon-key client (`src/lib/supabase.ts`), with staff-only writes gated at the
-  application layer rather than the database layer. `supabase/migrations/0001_init.sql` notes
-  where to tighten this (move category writes behind a service-role key) once real per-staff
-  Supabase Auth replaces the placeholder password.
+- **Public reads/inserts use the anon-key client** (`src/lib/supabase.ts`); **staff allocation
+  edits use a service-role admin client** (`src/lib/supabase-admin.ts`, server-only). RLS on
+  `tagbilaran_budget_categories` has no anon/authenticated write policy at all — only the
+  service-role client (which bypasses RLS) can update it, so a staff edit is gated by both the
+  placeholder password *and* the database layer.
+- **This app shares one Supabase project with every other city civic-tech demo** in this
+  workspace, per instruction. All tables are prefixed `tagbilaran_` to avoid collisions; RLS
+  policies are scoped per-table regardless of what else lives in the same database.
 - **"Influenced by citizen input" is a staff-set flag**, not automatically inferred from
   submission volume or content — that judgment call belongs to a person, matching the brief's
   non-goal of no automated allocation decisions.
 
-## What's needed from you before a real deploy
+## What's needed from you
 
-1. **A Supabase project** — create one at supabase.com, then run
-   `supabase/migrations/0001_init.sql` against it (via the SQL editor or the Supabase CLI).
-   Put the project URL and anon key into `.env.local` (copy `.env.example` first):
-   ```
-   NEXT_PUBLIC_SUPABASE_URL=your-project-url
-   NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
-   ```
-   **Do not paste real keys into chat** — type them directly into `.env.local` or your deploy
-   platform's environment variable settings.
+1. **Run the schema migration.** I could not execute the `CREATE TABLE` migration myself — the
+   anon and service-role keys only let the app read/write rows in tables that already exist;
+   creating them needs either the project's Postgres password or a Supabase personal access
+   token, neither of which I have. One-time step: open
+   [the SQL Editor for this project](https://supabase.com/dashboard/project/ufwmhteokbdetqvybped/sql/new),
+   paste in the full contents of `supabase/migrations/0001_init.sql`, and click Run. This
+   creates `tagbilaran_budget_categories` and `tagbilaran_submissions` and loads the placeholder
+   seed data. Takes under a minute; nothing else in this app will show real data until this runs.
 2. **Real FY2026 budget data from the City Budget Officer** to replace the 15 placeholder
    line items — actual category names, proposed amounts, and areas — plus real execution data
-   (final allocations and actual spend) as the fiscal year progresses, to replace the
-   placeholder Phase 2/3 figures.
+   (final allocations and actual spend) as the fiscal year progresses.
 3. **A decision on real staff authentication** (Supabase Auth scoped to City Budget Office
    accounts) to replace the placeholder shared password before any real allocation data is
    entered here.
-4. **Seed data for the real Supabase project** — once real budget data is available, either
-   adapt `src/lib/categories-seed.ts`/`submissions-seed.ts` into SQL inserts, or re-enter line
-   items through a future staff "add category" screen (not built in this demo — staff can
-   currently only edit existing categories, not create new ones).
-5. **Vercel deploy** — connect this GitHub repo to Vercel (recommended over drag-and-drop
-   folder upload) and set the Supabase env vars there too.
+4. **Rotate the credentials pasted into this chat** — the Supabase service-role key and the
+   Vercel access token in particular, since chat isn't a secure secrets store regardless of
+   whether they end up used.

@@ -2,6 +2,10 @@ import Link from "next/link";
 import { listCategories } from "@/lib/store";
 import { CategoryList } from "./CategoryList";
 
+// Render at request time, not build time: this app shares a remote
+// Supabase project, so build-time data must never gate a deploy.
+export const dynamic = "force-dynamic";
+
 export default async function HomePage() {
   const categories = await listCategories();
 

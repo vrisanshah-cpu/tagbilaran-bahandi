@@ -3,6 +3,10 @@ import { getPublicStats, listCategories } from "@/lib/store";
 import { formatPHP } from "@/lib/format";
 import { StatTile } from "@/components/StatTile";
 
+// Render at request time, not build time: this app shares a remote
+// Supabase project, so build-time data must never gate a deploy.
+export const dynamic = "force-dynamic";
+
 const UNDERUTILIZATION_THRESHOLD = 0.25;
 
 export default async function DashboardPage() {

@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { randomUUID } from "crypto";
 import { isSupabaseConfigured, supabase } from "./supabase";
+import { isSupabaseAdminConfigured, supabaseAdmin } from "./supabase-admin";
 import { CATEGORIES_SEED } from "./categories-seed";
 import { SUBMISSIONS_SEED } from "./submissions-seed";
 import {
@@ -15,11 +16,15 @@ import {
 /**
  * File-backed JSON store used as a stand-in for Supabase until a real
  * project is connected. Every exported function here documents the
- * contract a real Supabase-backed implementation must preserve — when
- * `isSupabaseConfigured` is true, swap the body of each function for the
- * equivalent `supabase.from(...)` call without changing call sites. See
- * supabase/migrations/0001_init.sql for the matching real schema.
+ * contract a real Supabase-backed implementation must preserve. Public
+ * reads/inserts go through the anon-key client (src/lib/supabase.ts);
+ * staff allocation edits go through the service-role admin client
+ * (src/lib/supabase-admin.ts). Table names are prefixed `tagbilaran_`
+ * since this app shares one Supabase project with other city civic-tech
+ * demos — see supabase/migrations/0001_init.sql for the matching schema.
  */
+const CATEGORIES_TABLE = "tagbilaran_budget_categories";
+const SUBMISSIONS_TABLE = "tagbilaran_submissions";
 
 const DATA_DIR = path.join(process.cwd(), ".data");
 const DATA_FILE = path.join(DATA_DIR, "store.json");
@@ -57,7 +62,7 @@ function writeStore(store: StoreShape) {
 export async function listCategories(): Promise<BudgetCategory[]> {
   if (isSupabaseConfigured && supabase) {
     const { data, error } = await supabase
-      .from("budget_categories")
+      .from(CATEGORIES_TABLE)
       .select("*")
       .order("sector", { ascending: true });
     if (error) throw error;
@@ -69,7 +74,7 @@ export async function listCategories(): Promise<BudgetCategory[]> {
 export async function getCategoryById(id: string): Promise<BudgetCategory | undefined> {
   if (isSupabaseConfigured && supabase) {
     const { data, error } = await supabase
-      .from("budget_categories")
+      .from(CATEGORIES_TABLE)
       .select("*")
       .eq("id", id)
       .maybeSingle();
@@ -82,7 +87,7 @@ export async function getCategoryById(id: string): Promise<BudgetCategory | unde
 export async function listSubmissionsForCategory(categoryId: string): Promise<Submission[]> {
   if (isSupabaseConfigured && supabase) {
     const { data, error } = await supabase
-      .from("submissions")
+      .from(SUBMISSIONS_TABLE)
       .select("*")
       .eq("category_id", categoryId)
       .order("submitted_at", { ascending: false });
@@ -97,7 +102,7 @@ export async function listSubmissionsForCategory(categoryId: string): Promise<Su
 export async function listAllSubmissions(): Promise<Submission[]> {
   if (isSupabaseConfigured && supabase) {
     const { data, error } = await supabase
-      .from("submissions")
+      .from(SUBMISSIONS_TABLE)
       .select("*")
       .order("submitted_at", { ascending: false });
     if (error) throw error;
@@ -114,7 +119,11 @@ export async function createSubmission(input: NewSubmission): Promise<Submission
   };
 
   if (isSupabaseConfigured && supabase) {
-    const { data, error } = await supabase.from("submissions").insert(record).select().single();
+    const { data, error } = await supabase
+      .from(SUBMISSIONS_TABLE)
+      .insert(record)
+      .select()
+      .single();
     if (error) throw error;
     return data as Submission;
   }
@@ -131,9 +140,9 @@ export async function updateAllocation(
 ): Promise<BudgetCategory> {
   const updated_at = new Date().toISOString();
 
-  if (isSupabaseConfigured && supabase) {
-    const { data, error } = await supabase
-      .from("budget_categories")
+  if (isSupabaseAdminConfigured && supabaseAdmin) {
+    const { data, error } = await supabaseAdmin
+      .from(CATEGORIES_TABLE)
       .update({ ...input, updated_at })
       .eq("id", categoryId)
       .select()
